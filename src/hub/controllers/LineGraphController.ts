@@ -371,8 +371,7 @@ export default class LineGraphController implements TabController {
     sourceList.setGroup(existingKeys, group);
 
     let newLogKey = logKey;
-    let logNum = 1;
-    newLogKey = "/Log" + logNum + logKey;
+    let logNum = 0;
     while (keyPresent(window.log, [newLogKey])) {
       if (!existingKeys.includes(newLogKey)) sourceList.addField(newLogKey, { type: data.type, group });
       logNum++;
