@@ -358,8 +358,8 @@ export default class LineGraphController implements TabController {
       .getState()
       .filter((source) => source.logKey.includes(logKey))
       .map((source) => source.logKey);
-    let logNum = 1;
-    newLogKey = "/Log" + logNum + logKey;
+    let logNum = 0;
+    newLogKey = logKey;
     while (keyPresent(window.log, [newLogKey])) {
       if (!existingKeys.includes(newLogKey)) sourceList.addField(newLogKey, {type: data.type});
       logNum++;
