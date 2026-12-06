@@ -703,6 +703,7 @@ async function handleHubMessage(message: NamedMessage) {
         let uuid: string = message.data.uuid;
         let config: SourceListConfig = message.data.config;
         let state: SourceListItemState = message.data.state;
+        let groups: string[] = message.data.groups ?? [];
         let rect: ButtonRect = message.data.rect;
         let menuItems: (MenuItem | Submenu | "-")[] = [];
 
@@ -730,7 +731,11 @@ async function handleHubMessage(message: NamedMessage) {
           menuItems.push({
             content: "Add from all logs",
             callback() {
-              sendMessage(hubPort, "add-from-all-logs");
+              sendMessage(hubPort, "add-from-all-logs", {
+                logKey: state.logKey,
+                type: state.type,
+                uuid: uuid
+              });
               respond();
             }
           });
@@ -835,6 +840,42 @@ async function handleHubMessage(message: NamedMessage) {
                 })
               });
             }
+          });
+        }
+
+        // Add visibility group options
+        {
+          let groupItems: MenuItem[] = groups.map((group) => {
+            return {
+              content: (state.group === group ? "\u2714 " : "") + group,
+              callback() {
+                state.group = group;
+                respond();
+              }
+            };
+          });
+          groupItems.splice(0, 0, {
+            content: (state.group === undefined ? "\u2714 " : "") + "None",
+            callback() {
+              delete state.group;
+              respond();
+            }
+          });
+          groupItems.push({
+            content: "New Group",
+            callback() {
+              let index = 1;
+              while (groups.includes("Group " + index)) index++;
+              state.group = "Group " + index;
+              respond();
+            }
+          });
+          if (menuItems.length > 0) {
+            menuItems.push("-");
+          }
+          menuItems.push({
+            content: "Visibility Group",
+            items: groupItems
           });
         }
 

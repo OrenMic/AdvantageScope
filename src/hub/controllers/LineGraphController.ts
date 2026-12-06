@@ -353,15 +353,28 @@ export default class LineGraphController implements TabController {
 
     let logKey = typeof data.logKey === "string" ? data.logKey : "";
     logKey = logKey.replace(/^\/Log[^/]+/, "");
-    let newLogKey = logKey;
-    let existingKeys = sourceList
-      .getState()
-      .filter((source) => source.logKey.includes(logKey))
+    let existingSources = sourceList.getState();
+    let existingKeys = existingSources
+      .filter((source) => source.logKey.replace(/^\/Log[^/]+/, "") === logKey)
       .map((source) => source.logKey);
+
+    // Use the clicked field's group, or create a new group
+    let group = existingSources.find((source) => source.logKey === data.logKey)?.group;
+    if (group === undefined) {
+      let groups = sourceList.getGroups();
+      let groupNum = 1;
+      while (groups.includes("Group " + groupNum)) {
+        groupNum++;
+      }
+      group = "Group " + groupNum;
+    }
+    sourceList.setGroup(existingKeys, group);
+
+    let newLogKey = logKey;
     let logNum = 1;
     newLogKey = "/Log" + logNum + logKey;
     while (keyPresent(window.log, [newLogKey])) {
-      if (!existingKeys.includes(newLogKey)) sourceList.addField(newLogKey, {type: data.type});
+      if (!existingKeys.includes(newLogKey)) sourceList.addField(newLogKey, { type: data.type, group });
       logNum++;
       newLogKey = "/Log" + logNum + logKey;
     }

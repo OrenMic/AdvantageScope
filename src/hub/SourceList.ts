@@ -6,7 +6,7 @@
 // at the root directory of this project.
 
 import ButtonRect from "../shared/ButtonRect";
-import { ensureThemeContrast } from "../shared/Colors";
+import { ensureThemeContrast, GraphColors } from "../shared/Colors";
 import {
   SourceListConfig,
   SourceListItemState,
@@ -321,6 +321,17 @@ export default class SourceList {
     return this.state.map((item) => item.logKey);
   }
 
+  /** Returns the names of all visibility groups in the source list. */
+  getGroups(): string[] {
+    let groups: string[] = [];
+    this.state.forEach((item) => {
+      if (item.group !== undefined && !groups.includes(item.group)) {
+        groups.push(item.group);
+      }
+    });
+    return groups;
+  }
+
   stop() {
     this.stopped = true;
   }
@@ -409,8 +420,9 @@ export default class SourceList {
  * @param option The optional configuration for the field to add
  * @param option.parentIndex The index of the parent item (optional)
  * @param option.type The type of the field to add (optional)
+ * @param option.group The visibility group to assign to the field (optional)
  */
-  addField(logKey: string, option?: { parentIndex?: number; type?: string }) {
+  addField(logKey: string, option?: { parentIndex?: number; type?: string; group?: string }) {
     let logType = window.log.getType(logKey);
     let logTypeString = logType === null ? null : LoggableType[logType];
     let structuredType = window.log.getStructuredType(logKey);
@@ -499,7 +511,8 @@ export default class SourceList {
       logKey: logKey,
       logType: bestType.logType,
       visible: true,
-      options: options
+      options: options,
+      group: option?.group
     };
     if (parentIndex !== undefined) {
       let insertIndex = parentIndex! + 1;
@@ -794,13 +807,25 @@ export default class SourceList {
         uuid: this.UUID,
         config: this.config,
         state: this.state[index],
+        groups: this.getGroups(),
         rect: rect
       });
       let originalType = this.state[index].type;
       SourceList.typePromptCallbacks[this.UUID] = (newState) => {
         delete SourceList.typePromptCallbacks[this.UUID];
         let index = Array.from(this.LIST.children).indexOf(item);
+        let originalGroup = this.state[index].group;
         this.state[index] = newState;
+
+        // Joining an existing group adopts the current visibility of the group
+        if (newState.group !== undefined && newState.group !== originalGroup) {
+          let groupMember = this.state.find(
+            (state, searchIndex) => searchIndex !== index && state.group === newState.group
+          );
+          if (groupMember !== undefined) {
+            newState.visible = groupMember.visible;
+          }
+        }
         this.updateItem(item, newState);
 
         if (!isChild) {
@@ -849,15 +874,13 @@ export default class SourceList {
     let toggleHidden = () => {
       let index = Array.from(this.LIST.children).indexOf(item);
       let newVisible = !this.state[index].visible;
-      this.state[index].visible = newVisible;
-      this.updateItem(item, this.state[index]);
+      this.setItemVisible(index, newVisible);
       if (!isChild) {
         // Parent toggles its children to match
         let searchIndex = index + 1;
         while (searchIndex < this.state.length) {
           if (!this.isChild(searchIndex)) break;
-          this.state[searchIndex].visible = newVisible;
-          this.updateItem(this.LIST.children[searchIndex] as HTMLElement, this.state[searchIndex]);
+          this.setItemVisible(searchIndex, newVisible);
           searchIndex++;
         }
       } else if (newVisible) {
@@ -871,8 +894,7 @@ export default class SourceList {
 
         // If the parent exists and is currently hidden, make it visible
         if (parentIndex >= 0 && !this.state[parentIndex].visible) {
-          this.state[parentIndex].visible = true;
-          this.updateItem(this.LIST.children[parentIndex] as HTMLElement, this.state[parentIndex]);
+          this.setItemVisible(parentIndex, true);
         }
       }
     };
@@ -993,14 +1015,18 @@ export default class SourceList {
       }
     });
     let typeNameElement = item.getElementsByClassName("type-name")[0] as HTMLElement;
-    typeNameElement.innerText = typeNameComponents.join("/") + (typeNameComponents.length > 0 ? ":" : "");
+    typeNameElement.innerText =
+      typeNameComponents.join("/") +
+      (typeNameComponents.length > 0 ? ":" : "") +
+      (state.group !== undefined ? (typeNameComponents.length > 0 ? " " : "") + "[" + state.group + "]" : "");
 
     // Update log key
     let keyContainer = item.getElementsByClassName("key-container")[0] as HTMLElement;
     let keySpan = keyContainer.firstElementChild as HTMLElement;
     keySpan.innerText = state.logKey;
     keySpan.style.textDecoration = this.isFieldAvailable(state) ? "" : "line-through";
-    keyContainer.title = state.logKey;
+    keyContainer.title =
+      state.group !== undefined ? state.logKey + " (group \"" + state.group + "\")" : state.logKey;
 
     // Update type width, cloning to a new node in case the controls aren't visible
     let mockTypeName = typeNameElement.cloneNode(true) as HTMLElement;
@@ -1013,11 +1039,23 @@ export default class SourceList {
     document.body.removeChild(mockSourceContainer);
     keyContainer.style.setProperty("--type-width", typeNameWidth.toString() + "px");
 
+    // Update visibility group
+    if (state.group !== undefined) {
+      item.classList.add("grouped");
+      item.style.setProperty("--group-color", this.getGroupColor(state.group));
+    } else {
+      item.classList.remove("grouped");
+      item.style.removeProperty("--group-color");
+    }
+
     // Update hide button
     let hideButton = item.getElementsByClassName("hide")[0] as HTMLButtonElement;
     let hideIcon = hideButton.firstElementChild as HTMLImageElement;
     hideIcon.src = "symbols/" + (state.visible ? "visibility.svg" : "visibilityoff.svg");
     let titleText = state.visible ? "Hide field" : "Show field";
+    if (state.group !== undefined) {
+      titleText += " (group \"" + state.group + "\")";
+    }
     hideButton.title = titleText;
     if (state.visible) {
       item.classList.remove("hidden");
@@ -1038,6 +1076,35 @@ export default class SourceList {
     if (index < 0 || index >= this.state.length) return false;
     let typeConfig = this.config.types.find((typeConfig) => typeConfig.key === this.state[index].type);
     return typeConfig !== undefined && typeConfig.childOf !== undefined;
+  }
+
+  private getGroupColor(group: string): string {
+    let index = this.getGroups().indexOf(group);
+    return GraphColors[(index < 0 ? 0 : index) % GraphColors.length].key;
+  }
+
+  /** Sets the visibility of an item and all other items in its visibility group. */
+  private setItemVisible(index: number, visible: boolean) {
+    let group = this.state[index].group;
+    this.state.forEach((state, searchIndex) => {
+      if (searchIndex === index || (group !== undefined && state.group === group)) {
+        state.visible = visible;
+        this.updateItem(this.LIST.children[searchIndex] as HTMLElement, state);
+      }
+    });
+  }
+
+  /** Assigns or removes the visibility group for all items matching the provided log keys. */
+  setGroup(logKeys: string[], group: string | undefined) {
+    this.state.forEach((state, index) => {
+      if (!logKeys.includes(state.logKey)) return;
+      if (group === undefined) {
+        delete state.group;
+      } else {
+        state.group = group;
+      }
+      this.updateItem(this.LIST.children[index] as HTMLElement, state);
+    });
   }
 
   private isFieldAvailable(item: SourceListItemState): boolean {

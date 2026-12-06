@@ -67,6 +67,8 @@ export type SourceListItemState = {
   logType: string;
   visible: boolean;
   options: { [key: string]: string };
+  /** Entries with the same group name have their visibility linked. */
+  group?: string;
 };
 
 export type SourceListTypeMemory = {

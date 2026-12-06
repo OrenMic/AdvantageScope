@@ -777,6 +777,7 @@ async function handleHubMessage(window: BrowserWindow, message: NamedMessage) {
         let uuid: string = message.data.uuid;
         let config: SourceListConfig = message.data.config;
         let state: SourceListItemState = message.data.state;
+        let groups: string[] = message.data.groups ?? [];
         let rect: ButtonRect = message.data.rect;
         const menu = new Menu();
 
@@ -952,6 +953,64 @@ async function handleHubMessage(window: BrowserWindow, message: NamedMessage) {
               })
             );
           });
+        }
+
+        // Add visibility group options
+        {
+          let groupMenu = new Menu();
+          groupMenu.append(
+            new MenuItem({
+              label: "None",
+              type: "checkbox",
+              checked: state.group === undefined,
+              click() {
+                delete state.group;
+                respond();
+              }
+            })
+          );
+          groups.forEach((group) => {
+            groupMenu.append(
+              new MenuItem({
+                label: group,
+                type: "checkbox",
+                checked: state.group === group,
+                click() {
+                  state.group = group;
+                  respond();
+                }
+              })
+            );
+          });
+          groupMenu.append(
+            new MenuItem({
+              type: "separator"
+            })
+          );
+          groupMenu.append(
+            new MenuItem({
+              label: "New Group",
+              click() {
+                let index = 1;
+                while (groups.includes("Group " + index)) index++;
+                state.group = "Group " + index;
+                respond();
+              }
+            })
+          );
+          if (menu.items.length > 0) {
+            menu.append(
+              new MenuItem({
+                type: "separator"
+              })
+            );
+          }
+          menu.append(
+            new MenuItem({
+              label: "Visibility Group",
+              submenu: groupMenu
+            })
+          );
         }
 
         if (menu.items.length === 0) {

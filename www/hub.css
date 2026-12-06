@@ -1133,6 +1133,10 @@ div.source-list div.item.child {
   border-top: none;
 }
 
+div.source-list div.item.grouped {
+  border-left: 3px solid var(--group-color, transparent);
+}
+
 div.source-list div.item.parent-highlight {
   box-shadow: -0.5px 0px 3px 2px #00ff00bb inset;
 }
